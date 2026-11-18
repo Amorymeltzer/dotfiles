@@ -44,8 +44,8 @@ modules = Class::ISA Pod::Plainer Shell Switch Test::Exception {Found use of Tes
 # super common in my life
 [-Modules::RequireNoMatchVarsWithUseEnglish]
 
-# Backticks are mostly fine and significantly simpler than using IPC::Open3,
-# so allow them when there's a return value
+# Backticks are mostly fine and significantly simpler than using IPC::Open3, so
+# allow them when there's a return value
 [InputOutput::ProhibitBacktickOperators]
 only_in_void_context = 1
 
@@ -95,11 +95,11 @@ severity = 1
 severity = 3
 
 # Oh boy gotta tweak this.  Good but let's leave some simple ones alone, but
-# also bump things up a bit
+# also bump things up a bit, was severity 1
 [InputOutput::RequireCheckedSyscalls]
 functions = :builtins
 exclude_functions = print say
-severity = 2
+severity = 4
 # Match [InputOutput::RequireCheckedOpen]
 [InputOutput::RequireCheckedClose]
 severity = 3
