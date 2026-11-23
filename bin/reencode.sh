@@ -15,16 +15,30 @@
 # ffmpeg -hide_banner -loglevel warning -stats -i "${file}.mkv" -c:v libx265 -preset slow -crf 21 -c:a copy -c:s copy -map 0 "${file}-x265-21-slow.mkv"
 
 
+# ---- Settings ----
+# Pick video codec: CODEC=x265 reencode.sh (default: x264)
+# Also overridable: CRF, TUNE (animation, grain, etc.)
+codec=${CODEC:-x264}
+case "$codec" in
+    # I dunno, roughly equivalent
+    x265) vopts=(-c:v libx265 -preset medium -crf "${CRF:-23}") ;;
+    x264) vopts=(-c:v libx264 -preset slow -crf "${CRF:-21}") ;;
+    *) echo "CODEC must be x264 or x265" >&2; exit 1 ;;
+esac
+[[ -n "${TUNE:-}" ]] && vopts+=(-tune "$TUNE")
+
+# Audio options
+aopts=(-c:a aac_at -b:a 192k)
 
 for filename in *.mkv *.mp4; do
     # Bash dumb
     [[ -e "$filename" ]] || continue
     # Don't reprocess things
-    [[ "$filename" == *-x264.mkv ]] && continue
+    [[ "$filename" == *-x26[45].mkv ]] && continue
 
-    ext="${filename##*.}"
     file="${filename%.*}"
-    out="${file}-264.mkv"
+    out="${file}-${codec}.mkv"
+    tmp="${out}.part"
     if [[ -e "$out" ]]; then
         echo "$out already exists, skipping"
         continue
@@ -37,22 +51,27 @@ for filename in *.mkv *.mp4; do
         continue
     fi
 
-    length=$(ffprobe -show_entries format=duration -sexagesimal -v quiet -of csv="p=0" "${file}.${ext}")
-
+    length=$(ffprobe -v error -show_entries format=duration -sexagesimal -of csv=p=0 "$filename")
     echo "$file bit rate is $bitrate; length is $length"
 
-    ffmpeg -hide_banner -loglevel warning -stats -i "${file}.${ext}" -c:v libx264 -preset slow -crf 21 -vf format=yuv420p -c:a aac_at -b:a 192k -c:s copy -map 0 "$out"
-
-    # Just in case?
-    original_size=$(stat -f%z "${file}.${ext}")
-    new_size=$(stat -f%z "$out")
-    if [ "$new_size" -ge "$original_size" ]; then
-        echo "Warning: new file is larger than original, removing"
-        rm "$out"
+    # Write to a .part file so an interrupted run never leaves a believable-looking output
+    start=$SECONDS
+    if ! ffmpeg -nostdin -y -hide_banner -loglevel warning -stats -i "$filename" "${vopts[@]}" -vf format=yuv420p "${aopts[@]}" -c:s copy -map 0 -f matroska "$tmp"; then
+        echo "ffmpeg failed on $filename, skipping" >&2
+        rm -f "$tmp"
+        continue
     fi
 
-
-    printf "Finished processing %s\n\n" "$file"
+    # Just in case?
+    original_size=$(stat -f%z "$filename")
+    new_size=$(stat -f%z "$tmp")
+    if (( new_size >= original_size )); then
+        echo "Warning: new file is larger than original, removing"
+        rm -f "$tmp"
+    else
+        mv "$tmp" "$out"
+        printf "Finished %s: %d MB -> %d MB (%d%% of original) in %ds\n\n" "$file" $((original_size / 1048576)) $((new_size / 1048576)) $((100 * new_size / original_size)) $((SECONDS - start))
+    fi
 done
 
 echo "All files processed."
