@@ -30,6 +30,70 @@ esac
 # Audio options
 aopts=(-c:a aac_at -b:a 192k)
 
+# ---- Interlace handling ----
+# Try to predict and intelligently adjust deinterlace settings
+# DEINT=auto by default samples each file with ffmpeg's idet filter, then picks:
+#   progressive            -> no filter
+#   hard-telecined NTSC    -> inverse telecine (back to true 23.976 fps film)
+#   interlaced             -> bwdif deinterlace
+#   mixed                  -> bwdif on only the frames flagged interlaced
+# Override with DEINT=off|ivtc|bwdif. DETECT_ONLY=1 reports decisions, no encoding.
+deint=${DEINT:-auto}
+
+# Sample three 20s chunks; print "tff bff prog rep_neither rep_top rep_bottom"
+# (ffmpeg prints more than one idet summary, so counts are summed, not overwritten)
+idet_counts() {
+    local f=$1 secs=$2 pos
+    for pos in 20 50 80; do
+        ffmpeg -nostdin -hide_banner -loglevel info -ss $(( secs * pos / 100 )) -t 20 \
+            -i "$f" -an -sn -vf idet -f null - 2>&1
+    done | awk '
+        /Multi frame detection:/ { for (i=1; i<NF; i++) {
+            if ($i=="TFF:") t+=$(i+1); if ($i=="BFF:") b+=$(i+1); if ($i=="Progressive:") p+=$(i+1) } }
+        /Repeated Fields:/ { for (i=1; i<NF; i++) {
+            if ($i=="Neither:") n+=$(i+1); if ($i=="Top:") rt+=$(i+1); if ($i=="Bottom:") rb+=$(i+1) } }
+        END { print t+0, b+0, p+0, n+0, rt+0, rb+0 }'
+}
+
+# True if a frame rate like 30000/1001 is NTSC (~29.97)
+is_ntsc() {
+    awk -v r="$1" 'BEGIN { split(r, a, "/"); exit !(a[2] > 0 && a[1]/a[2] > 29.9 && a[1]/a[2] < 30.0) }'
+}
+
+# Sets $vf (the -vf filtergraph chain) and $note (a one-line report) for one
+# file.  Always does format=yuv420p but sums the results from idet_counts and
+# calculates what interlace mode to use based off the results.
+choose_vf() {
+    local f=$1 secs=$2 t b p n rt rb total ipct rpct order mode fps
+    vf=format=yuv420p
+    note="interlace: off"
+    [[ "$deint" == off ]] && return
+
+    read -r t b p n rt rb <<< "$(idet_counts "$f" "$secs")"
+    total=$((t + b + p))
+    ipct=$(( total > 0 ? 100 * (t + b) / total : 0 ))
+    rpct=$(( 100 * (rt + rb) / (n + rt + rb + 1) ))
+    if (( t >= b )); then order=tff; else order=bff; fi
+    fps=$(ffprobe -v error -select_streams v:0 -show_entries stream=avg_frame_rate -of csv=p=0 "$f")
+    fps=${fps%%,*}
+
+    mode=$deint
+    if [[ "$mode" == auto ]]; then
+        if   (( total < 100 )); then mode=none                # too little to judge
+        elif (( ipct < 5 )); then mode=none                   # progressive
+        elif is_ntsc "$fps" && (( rpct >= 30 && rpct <= 50 )); then mode=ivtc   # 3:2 pulldown signature
+        elif (( ipct >= 50 )); then mode=bwdif                # interlaced
+        else mode=mixed                                       # some interlaced frames
+        fi
+    fi
+    case "$mode" in
+        ivtc)  vf="fieldmatch=order=$order:combmatch=full,yadif=deint=interlaced,decimate,format=yuv420p" ;;
+        bwdif) vf="bwdif=mode=send_frame:parity=$order,format=yuv420p" ;;
+        mixed) vf="bwdif=mode=send_frame:parity=$order:deint=interlaced,format=yuv420p" ;;
+    esac
+    note="interlace: TFF $t BFF $b prog $p ($ipct% interlaced), repeated fields $rpct%, ${fps:-?} fps -> using $mode"
+}
+
 for filename in *.mkv *.mp4; do
     # Bash dumb
     [[ -e "$filename" ]] || continue
@@ -51,12 +115,19 @@ for filename in *.mkv *.mp4; do
         continue
     fi
 
-    length=$(ffprobe -v error -show_entries format=duration -sexagesimal -of csv=p=0 "$filename")
+    secs=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$filename")
+    secs=${secs%.*}
+    [[ "$secs" =~ ^[0-9]+$ ]] || secs=0
+    printf -v length '%d:%02d:%02d' $((secs / 3600)) $((secs % 3600 / 60)) $((secs % 60))
     echo "$file bit rate is $bitrate; length is $length"
+
+    choose_vf "$filename" "$secs"
+    echo "$note"
+    [[ -n "${DETECT_ONLY:-}" ]] && continue
 
     # Write to a .part file so an interrupted run never leaves a believable-looking output
     start=$SECONDS
-    if ! ffmpeg -nostdin -y -hide_banner -loglevel warning -stats -i "$filename" "${vopts[@]}" -vf format=yuv420p "${aopts[@]}" -c:s copy -map 0 -f matroska "$tmp"; then
+    if ! ffmpeg -nostdin -y -hide_banner -loglevel warning -stats -i "$filename" "${vopts[@]}" -vf "$vf" "${aopts[@]}" -c:s copy -map 0 -f matroska "$tmp"; then
         echo "ffmpeg failed on $filename, skipping" >&2
         rm -f "$tmp"
         continue
