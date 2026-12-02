@@ -41,6 +41,9 @@ max_nests = 3
 # Community::PreferredAlternatives had options to add modules to their lists
 [Modules::ProhibitEvilModules]
 modules = Class::ISA Pod::Plainer Shell Switch Test::Exception {Found use of Test::Exception, use Test::Fatal instead}
+# Okay?  Default four
+[Modules::RequireExplicitPackage]
+severity = 5
 
 # Turn off warning, since the penalty is on perls less than 5.18, which is not
 # super common in my life
@@ -105,6 +108,10 @@ severity = 4
 # Match [InputOutput::RequireCheckedOpen]
 [InputOutput::RequireCheckedClose]
 severity = 3
+
+# Don't really care but bump up from 4?
+[Objects::ProhibitIndirectSyntax]
+severity = 5
 
 ## I do not agree with these, so never load them
 [-CodeLayout::ProhibitHardTabs]
