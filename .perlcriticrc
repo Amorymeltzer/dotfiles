@@ -1,3 +1,5 @@
+# TODO: Consider some policies from items in Task::Perl::Critic
+
 verbose = 9
 
 # Perl::Critic::Community is nice, but contains the old name Freenode, which
@@ -114,7 +116,8 @@ severity = 3
 [-RegularExpressions::ProhibitEscapedMetacharacters]
 # Don't whine about using die or warn instead of croak or carp
 [-ErrorHandling::RequireCarping]
-# Don't demand long numbers have underscores, that's absurd
+allow_in_main_unless_in_subroutine = 1
+# Don't demand long numbers have underscores
 [-ValuesAndExpressions::RequireNumberSeparators]
 # Don't worry about capitalization of variables, camelCase rules anyway
 [-NamingConventions::Capitalization]
@@ -144,18 +147,18 @@ severity = 4
 # This feels like it should be much higher!  Annoying duplication in flycheck?
 [ValuesAndExpressions::ProhibitArrayAssignAref]
 severity = 5
-
-# This is a little much for personal stuff, and historically I reduced it down
-# to 1, but honestly it's a good idea if only to just remind me to use the newer
-# features.  Only turned on if Perl::MinimumVersion is available.
-# [Compatibility::PerlMinimumVersionAndWhy]
-# severity = 1
-# I think Perl::Critic::More has Modules::RequirePerlVersion, which allows one
-# to set a minimum required version in a .perlcriticrc file.  That feels a bit
-# much since I don't really want the rest of Perl::Critic::More.  Still, would
-# be nice: 5.012 enables each @array, which is nice, and 5.020 for signatures,
-# although you need 5.036 to do so without turning experimental warnings off and
-# that's still too uncommon.  Toolforge is on 5.036_000 as of early 2025.
+# This can be a little much for personal stuff, so reduce it down to 1, but
+# honestly it's a good idea if only to just remind me to use the newer features.
+# Only turned on if Perl::MinimumVersion is available.  Perl::Critic::More has
+# Modules::RequirePerlVersion, which allows one to set a minimum required
+# version in a .perlcriticrc file.  That feels a bit much since I don't want all
+# of the rest of Perl::Critic::More.  Still, would be nice: 5.012 enables each
+# @array, which is nice, and 5.020 for signatures, although you need 5.036 to do
+# so without turning experimental warnings off and that's still too uncommon.
+# Toolforge is on 5.036_000 as of early 2025.  Worth noting that there are a few
+# things there I might want, such as RequireConstantOnLeftSideOfEquality.
+[Compatibility::PerlMinimumVersionAndWhy]
+severity = 1
 
 # Yes, easier to maintain, but unnecessary, and I prefer the visual difference
 # for the last item, just as with JavaScript
