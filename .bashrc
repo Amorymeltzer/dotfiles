@@ -811,7 +811,7 @@ if [[ -f $(command -v fzf) ]]; then
 		pid=$(ps -ef | sed 1d | fzf -m | awk '{print $2}')
 	    fi
 
-	    if [ "x$pid" != "x" ]; then
+			if [ -n "$pid" ]; then
 		echo "$pid" | xargs kill -"${1:-9}"
 	    fi
 	}
@@ -1123,7 +1123,6 @@ alias getquote='defaults read /Library/Preferences/com.apple.loginwindow.plist L
 # thefuck https://github.com/nvbn/thefuck
 if [[ -f $(command -v thefuck) ]]; then
     eval "$(thefuck --alias)"
-    eval "$(thefuck --alias fuck)"
 fi
 
 # Prompt before overwrite, be vocal about it
