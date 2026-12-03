@@ -110,10 +110,6 @@ for filename in *.mkv *.mp4; do
     printf "\tProcessing %s\n" "$file"
 
     bitrate=$(ffprobe -v error -show_entries format=bit_rate -of csv=p=0 "$filename")
-    if [[ "$bitrate" =~ ^[0-9]+$ ]] && (( bitrate < 4000000 )); then
-        echo "$file likely already compressed, bit rate is $bitrate"
-        continue
-    fi
 
     secs=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$filename")
     secs=${secs%.*}
@@ -124,6 +120,10 @@ for filename in *.mkv *.mp4; do
     choose_vf "$filename" "$secs"
     echo "$note"
     [[ -n "${DETECT_ONLY:-}" ]] && continue
+    if [[ "$bitrate" =~ ^[0-9]+$ ]] && (( bitrate < 4000000 )); then
+        echo "$file likely already compressed, bit rate is $bitrate"
+        continue
+    fi
 
     # Write to a .part file so an interrupted run never leaves a believable-looking output
     start=$SECONDS
