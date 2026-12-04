@@ -81,7 +81,7 @@ choose_vf() {
     if [[ "$mode" == auto ]]; then
         if   (( total < 100 )); then mode=none                # too little to judge
         elif (( ipct < 5 )); then mode=none                   # progressive
-        elif is_ntsc "$fps" && (( rpct >= 30 && rpct <= 50 )); then mode=ivtc   # 3:2 pulldown signature
+        elif is_ntsc "$fps" && (( rpct >= 20 && rpct <= 50 )); then mode=ivtc   # 3:2 pulldown signature
         elif (( ipct >= 50 )); then mode=bwdif                # interlaced
         else mode=mixed                                       # some interlaced frames
         fi
