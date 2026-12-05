@@ -94,6 +94,29 @@ choose_vf() {
     note="interlace: TFF $t BFF $b prog $p ($ipct% interlaced), repeated fields $rpct%, ${fps:-?} fps -> using $mode"
 }
 
+# One-line summary of fieldmatch's per-frame "still interlaced" messages (ivtc
+# only), trying to tell if ivtc is a bad match.  Plus the first few other ffmpeg
+# warnings, limited to first 10.  Args: report file, duration, vf chain
+
+
+
+ffmpeg -nostdin -hide_banner -loglevel warning -i "$f" -an -sn \
+  -vf "fieldmatch=order=bff:combmatch=full,yadif=deint=interlaced,decimate" -f null - 2>&1 \
+  | grep 'still interlaced' | sed 's/.* at \([0-9.]*\) .*/\1/' | awk '{print int($1/10)*10}' | sort -n | uniq -c
+report_warnings() {
+    local log=$1 secs=$2 vf=$3 combed frames
+    if [[ "$vf" == *fieldmatch* ]]; then
+        combed=$(grep -c 'still interlaced' "$log")
+        frames=$(( (secs + 1) * 30000 / 1001 ))    # ivtc only runs on ~29.97 fps; +1s because secs was truncated
+        awk -v c="$combed" -v n="$frames" 'BEGIN { printf "ivtc: %d of ~%d frames still interlaced after matching (%.1f%%)\n", c, n, (n > 0 ? 100 * c / n : 0) }'
+        if (( frames > 0 && combed * 100 >= frames * 5 )); then
+            echo "Warning: 5% or more still interlaced; ivtc is probably a poor fit, consider DEINT=bwdif for this file"
+        fi
+    fi
+    echo
+    grep '^\[' "$log" | grep -v 'still interlaced' | head -10
+}
+
 for filename in *.mkv *.mp4; do
     # Bash dumb
     [[ -e "$filename" ]] || continue
@@ -125,13 +148,19 @@ for filename in *.mkv *.mp4; do
         continue
     fi
 
-    # Write to a .part file so an interrupted run never leaves a believable-looking output
+    # Write to a .part file so an interrupted run never leaves a
+    # believable-looking output.  The terminal gets errors and progress only;
+    # FFREPORT sends warnings (including fieldmatch's per-frame "still
+    # interlaced") to $log, where report_warnings counts them
     start=$SECONDS
-    if ! ffmpeg -nostdin -y -hide_banner -loglevel warning -stats -i "$filename" "${vopts[@]}" -vf "$vf" "${aopts[@]}" -c:s copy -map 0 -f matroska "$tmp"; then
+    log=$(mktemp "${TMPDIR:-/tmp}/reencode.XXXXXX")
+    if ! FFREPORT="file=$log:level=24" ffmpeg -nostdin -y -hide_banner -loglevel error -stats -i "$filename" "${vopts[@]}" -vf "$vf" "${aopts[@]}" -c:s copy -map 0 -f matroska "$tmp"; then
         echo "ffmpeg failed on $filename, skipping" >&2
-        rm -f "$tmp"
+        rm -f "$tmp" "$log"
         continue
     fi
+    report_warnings "$log" "$secs" "$vf"
+    rm -f "$log"
 
     # Just in case?
     original_size=$(stat -f%z "$filename")
