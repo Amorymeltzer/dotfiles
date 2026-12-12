@@ -16,16 +16,21 @@
 
 
 # ---- Settings ----
-# Pick video codec: CODEC=x265 reencode.sh (default: x264)
+# Pick video codec, e.g.: CODEC=x265 reencode.sh (default: x264)
 # Also overridable: CRF, TUNE (animation, grain, etc.)
 codec=${CODEC:-x264}
 case "$codec" in
-    # I dunno, roughly equivalent
     x265) vopts=(-c:v libx265 -preset medium -crf "${CRF:-23}") ;;
+    # I dunno, roughly equivalent
+    av1)  vopts=(-c:v libsvtav1 -preset 6 -crf "${CRF:-30}")
+          [[ -n "${SVT_PARAMS:-}" ]] && vopts+=(-svtav1-params "$SVT_PARAMS") ;;
     x264) vopts=(-c:v libx264 -preset slow -crf "${CRF:-21}") ;;
     *) echo "CODEC must be x264 or x265" >&2; exit 1 ;;
 esac
 [[ -n "${TUNE:-}" ]] && vopts+=(-tune "$TUNE")
+
+# SVT-AV1 prints its own banner to stderr regardless of loglevel?
+export SVT_LOG=${SVT_LOG:-1}
 
 # Audio options
 aopts=(-c:a aac_at -b:a 192k)
@@ -121,7 +126,7 @@ for filename in *.mkv *.mp4; do
     # Bash dumb
     [[ -e "$filename" ]] || continue
     # Don't reprocess things
-    [[ "$filename" == *-x26[45].mkv ]] && continue
+    [[ "$filename" == *-x26[45].mkv || "$filename" == *-av1.mkv ]] && continue
 
     file="${filename%.*}"
     out="${file}-${codec}.mkv"
