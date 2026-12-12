@@ -119,7 +119,7 @@ report_warnings() {
         fi
     fi
     echo
-    grep '^\[' "$log" | grep -v 'still interlaced' | head -10
+    grep '^\[' "$log" | grep -vE 'still interlaced|Discarding stream metadata' | head -10
 }
 
 for filename in *.mkv *.mp4; do
