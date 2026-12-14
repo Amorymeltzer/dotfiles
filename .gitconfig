@@ -160,6 +160,8 @@ stud-backup = stash-backup
 std = stash drop
 drop = stash drop
 stl = stash list
+stlr = stash list --date=human-local
+stld = stash list --date=short
 sts = stash show
 stb = stash branch
 
