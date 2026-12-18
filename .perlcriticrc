@@ -154,6 +154,10 @@ severity = 4
 # This feels like it should be much higher!  Annoying duplication in flycheck?
 [ValuesAndExpressions::ProhibitArrayAssignAref]
 severity = 5
+# Should be higher?  Basically always a mistake, even if the code is technically
+# fine.  Default 3
+[ValuesAndExpressions::ProhibitDuplicateHashKeys]
+severity = 5
 # This can be a little much for personal stuff, so reduce it down to 1, but
 # honestly it's a good idea if only to just remind me to use the newer features.
 # Only turned on if Perl::MinimumVersion is available.  Perl::Critic::More has
