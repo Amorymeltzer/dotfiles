@@ -20,9 +20,9 @@
 # Also overridable: CRF, TUNE (animation, grain, etc.)
 codec=${CODEC:-x264}
 case "$codec" in
-    x265) crf=${CRF:-23}; vopts=(-c:v libx265 -preset medium -crf "$crf") ;;
+    x265) crf=${CRF:-22}; vopts=(-c:v libx265 -preset medium -crf "$crf") ;;
     # I dunno, roughly equivalent
-    av1)  crf=${CRF:-30}; vopts=(-c:v libsvtav1 -preset 6 -crf "$crf")
+    av1)  crf=${CRF:-24}; vopts=(-c:v libsvtav1 -preset 6 -crf "$crf")
           [[ -n "${SVT_PARAMS:-}" ]] && vopts+=(-svtav1-params "$SVT_PARAMS") ;;
     x264) crf=${CRF:-21}; vopts=(-c:v libx264 -preset slow -crf "$crf") ;;
     *) echo "CODEC must be x264 or x265" >&2; exit 1 ;;
