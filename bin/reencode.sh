@@ -20,11 +20,11 @@
 # Also overridable: CRF, TUNE (animation, grain, etc.)
 codec=${CODEC:-x264}
 case "$codec" in
-    x265) vopts=(-c:v libx265 -preset medium -crf "${CRF:-23}") ;;
+    x265) crf=${CRF:-23}; vopts=(-c:v libx265 -preset medium -crf "$crf") ;;
     # I dunno, roughly equivalent
-    av1)  vopts=(-c:v libsvtav1 -preset 6 -crf "${CRF:-30}")
+    av1)  crf=${CRF:-30}; vopts=(-c:v libsvtav1 -preset 6 -crf "$crf")
           [[ -n "${SVT_PARAMS:-}" ]] && vopts+=(-svtav1-params "$SVT_PARAMS") ;;
-    x264) vopts=(-c:v libx264 -preset slow -crf "${CRF:-21}") ;;
+    x264) crf=${CRF:-21}; vopts=(-c:v libx264 -preset slow -crf "$crf") ;;
     *) echo "CODEC must be x264 or x265" >&2; exit 1 ;;
 esac
 [[ -n "${TUNE:-}" ]] && vopts+=(-tune "$TUNE")
@@ -122,14 +122,17 @@ report_warnings() {
     grep '^\[' "$log" | grep -vE 'still interlaced|Discarding stream metadata' | head -10
 }
 
+# Skip anything output from this script
+own_output='-(x264|x265|av1)(-crf[0-9]+)?\.mkv$'
+
 for filename in *.mkv *.mp4; do
     # Bash dumb
     [[ -e "$filename" ]] || continue
     # Don't reprocess things
-    [[ "$filename" == *-x26[45].mkv || "$filename" == *-av1.mkv ]] && continue
+    [[ "$filename" =~ $own_output ]] && continue
 
     file="${filename%.*}"
-    out="${file}-${codec}.mkv"
+    out="${file}-${codec}-crf${crf}.mkv"
     tmp="${out}.part"
     if [[ -e "$out" ]]; then
         echo "$out already exists, skipping"
@@ -175,7 +178,7 @@ for filename in *.mkv *.mp4; do
         rm -f "$tmp"
     else
         mv "$tmp" "$out"
-        printf "Finished %s: %d MB -> %d MB (%d%% of original) in %ds\n\n" "$file" $((original_size / 1048576)) $((new_size / 1048576)) $((100 * new_size / original_size)) $((SECONDS - start))
+        printf "Finished %s: %d MB -> %d MB (%d%% of original) in %ds\n\n" "$out" $((original_size / 1048576)) $((new_size / 1048576)) $((100 * new_size / original_size)) $((SECONDS - start))
     fi
 done
 
