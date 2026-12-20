@@ -25,11 +25,12 @@ case "$codec" in
     av1)  crf=${CRF:-24}; vopts=(-c:v libsvtav1 -preset 6 -crf "$crf")
           [[ -n "${SVT_PARAMS:-}" ]] && vopts+=(-svtav1-params "$SVT_PARAMS") ;;
     x264) crf=${CRF:-21}; vopts=(-c:v libx264 -preset slow -crf "$crf") ;;
-    *) echo "CODEC must be x264 or x265" >&2; exit 1 ;;
+    *) echo "CODEC must be x264, x265, or av1" >&2; exit 1 ;;
 esac
 [[ -n "${TUNE:-}" ]] && vopts+=(-tune "$TUNE")
 
-# SVT-AV1 prints its own banner to stderr regardless of loglevel?
+# SVT-AV1 prints its own banner to stderr regardless of loglevel; 1 = errors
+# only
 export SVT_LOG=${SVT_LOG:-1}
 
 # Audio options
@@ -102,14 +103,8 @@ choose_vf() {
 # One-line summary of fieldmatch's per-frame "still interlaced" messages (ivtc
 # only), trying to tell if ivtc is a bad match.  Plus the first few other ffmpeg
 # warnings, limited to first 10.  Args: report file, duration, vf chain
-
-
-
-ffmpeg -nostdin -hide_banner -loglevel warning -i "$f" -an -sn \
-  -vf "fieldmatch=order=bff:combmatch=full,yadif=deint=interlaced,decimate" -f null - 2>&1 \
-  | grep 'still interlaced' | sed 's/.* at \([0-9.]*\) .*/\1/' | awk '{print int($1/10)*10}' | sort -n | uniq -c
 report_warnings() {
-    local log=$1 secs=$2 vf=$3 combed frames
+    local log=$1 secs=$2 vf=$3 combed frames others
     if [[ "$vf" == *fieldmatch* ]]; then
         combed=$(grep -c 'still interlaced' "$log")
         frames=$(( (secs + 1) * 30000 / 1001 ))    # ivtc only runs on ~29.97 fps; +1s because secs was truncated
@@ -118,8 +113,8 @@ report_warnings() {
             echo "Warning: 5% or more still interlaced; ivtc is probably a poor fit, consider DEINT=bwdif for this file"
         fi
     fi
-    echo
-    grep '^\[' "$log" | grep -vE 'still interlaced|Discarding stream metadata' | head -10
+    others=$(grep '^\[' "$log" | grep -vE 'still interlaced|Discarding stream metadata' | head -10)
+    [[ -n "$others" ]] && printf '\n%s\n' "$others"
 }
 
 # Skip anything output from this script
