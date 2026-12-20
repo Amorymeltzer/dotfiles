@@ -151,8 +151,24 @@ for filename in *.mkv *.mp4; do
     choose_vf "$filename" "$secs"
     echo "$note"
     [[ -n "${DETECT_ONLY:-}" ]] && continue
-    if [[ "$bitrate" =~ ^[0-9]+$ ]] && (( bitrate < 4000000 )); then
-        echo "$file likely already compressed, bit rate is $bitrate"
+
+    # Determine whether or not to reencode this file.  Start by getting the
+    # encoder and codec of the file; if it has an explicit encoder, then skip it
+    # as already encoded (unless FORCE).  Then we skip items with a lowish
+    # bitrate, but check the codec to put a higher limit on mpeg2video (DVD),
+    # since we usually always want to reencode those items.
+    vcodec=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$filename")
+    vcodec=${vcodec%%,*}
+    venc=$(ffprobe -v error -select_streams v:0 -show_entries stream_tags=ENCODER -of default=nw=1:nk=1 "$filename")
+    # Already encoded with one of these libraries = skip.  Override with FORCE=1
+    if [[ -z "${FORCE:-}" && ( "$venc" == *libx264* || "$venc" == *libx265* || "$venc" == *libsvtav1* ) ]]; then
+        echo "$file was already encoded ($venc), skipping"
+        continue
+    fi
+    # Otherwise check bitrate
+    if [[ "$vcodec" == mpeg2video ]]; then min_bitrate=500000; else min_bitrate=4000000; fi
+    if [[ -z "${FORCE:-}" && "$bitrate" =~ ^[0-9]+$ ]] && (( bitrate < min_bitrate )); then
+        echo "$file likely already compressed ($vcodec at $bitrate bps, floor $min_bitrate)"
         continue
     fi
 
