@@ -104,21 +104,27 @@ choose_vf() {
     note="interlace: TFF $t BFF $b prog $p ($ipct% interlaced), repeated fields $rpct%, ${fps:-?} fps -> using $mode"
 }
 
+# Indent messages for each file after the initial header
+say() { printf '\t%s\n' "$*"; }
+
 # One-line summary of fieldmatch's per-frame "still interlaced" messages (ivtc
 # only), trying to tell if ivtc is a bad match.  Plus the first few other ffmpeg
 # warnings, limited to first 10.  Args: report file, duration, vf chain
 report_warnings() {
-    local log=$1 secs=$2 vf=$3 combed frames others
+    local log=$1 secs=$2 vf=$3 combed frames others line
     if [[ "$vf" == *fieldmatch* ]]; then
         combed=$(grep -c 'still interlaced' "$log")
         frames=$(( (secs + 1) * 30000 / 1001 ))    # ivtc only runs on ~29.97 fps; +1s because secs was truncated
-        awk -v c="$combed" -v n="$frames" 'BEGIN { printf "ivtc: %d of ~%d frames still interlaced after matching (%.1f%%)\n", c, n, (n > 0 ? 100 * c / n : 0) }'
+        awk -v c="$combed" -v n="$frames" 'BEGIN { printf "\tivtc: %d of ~%d frames still interlaced after matching (%.1f%%)\n", c, n, (n > 0 ? 100 * c / n : 0) }'
         if (( frames > 0 && combed * 100 >= frames * 5 )); then
-            echo "Warning: 5% or more still interlaced; ivtc is probably a poor fit, consider DEINT=bwdif for this file"
+            say "Warning: 5% or more still interlaced; ivtc is probably a poor fit, consider DEINT=bwdif for this file"
         fi
     fi
     others=$(grep '^\[' "$log" | grep -vE 'still interlaced|Discarding stream metadata' | head -10)
-    [[ -n "$others" ]] && printf '\n%s\n' "$others"
+    if [[ -n "$others" ]]; then
+        echo
+        while IFS= read -r line; do say "$line"; done <<< "$others"
+    fi
 }
 
 # Make sure DETECT_ONLY still shows what a real run would be
@@ -136,9 +142,9 @@ for filename in *.mkv *.mp4; do
     file="${filename%.*}"
     out="${file}-${codec}-crf${crf}.mkv"
     tmp="${out}.part"
-    printf "\tProcessing %s\n" "$file"
+    printf "Processing %s\n" "$file:"
     if [[ -e "$out" ]]; then
-        echo "$file: $skip_msg: $out already exists"
+        say "$file: $skip_msg: $out already exists"
         continue
     fi
 
@@ -148,7 +154,7 @@ for filename in *.mkv *.mp4; do
     secs=${secs%.*}
     [[ "$secs" =~ ^[0-9]+$ ]] || secs=0
     printf -v length '%d:%02d:%02d' $((secs / 3600)) $((secs % 3600 / 60)) $((secs % 60))
-    echo "Bit rate is $bitrate; length is $length"
+    say "Bit rate is $bitrate; length is $length"
 
     # Determine whether or not to reencode this file.  Start by getting the
     # encoder and codec of the file; if it has an explicit encoder, then skip it
@@ -174,17 +180,17 @@ for filename in *.mkv *.mp4; do
         fi
     fi
     if [[ -n "$skip_reason" ]]; then
-        echo "$file: $skip_msg: $skip_reason"
+        say "$file: $skip_msg: $skip_reason"
         continue
     fi
 
     # Interlace sampling is slightly slow, so DRY_RUN skips it
     if [[ -z "${DRY_RUN:-}" ]]; then
         choose_vf "$filename" "$secs"
-        echo "$note"
+        say "$note"
     fi
     if [[ -n "${DRY_RUN:-}${DETECT_ONLY:-}" ]]; then
-        echo "$file: would encode with $codec crf$crf"
+        say "$file: would encode with $codec crf$crf"
         continue
     fi
 
@@ -195,7 +201,7 @@ for filename in *.mkv *.mp4; do
     start=$SECONDS
     log=$(mktemp "${TMPDIR:-/tmp}/reencode.XXXXXX")
     if ! FFREPORT="file=$log:level=24" ffmpeg -nostdin -y -hide_banner -loglevel error -stats -i "$filename" "${vopts[@]}" -vf "$vf" "${aopts[@]}" -c:s copy -map 0 -f matroska "$tmp"; then
-        echo "ffmpeg failed on $filename, skipping" >&2
+        say "ffmpeg failed on $filename, skipping" >&2
         rm -f "$tmp" "$log"
         continue
     fi
@@ -206,11 +212,11 @@ for filename in *.mkv *.mp4; do
     original_size=$(stat -f%z "$filename")
     new_size=$(stat -f%z "$tmp")
     if (( new_size >= original_size )); then
-        echo "Warning: new file is larger than original, removing"
+        say "Warning: new file is larger than original, removing"
         rm -f "$tmp"
     else
         mv "$tmp" "$out"
-        printf "Finished %s: %d MB -> %d MB (%d%% of original) in %ds\n\n" "$out" $((original_size / 1048576)) $((new_size / 1048576)) $((100 * new_size / original_size)) $((SECONDS - start))
+        printf "\tFinished %s: %d MB -> %d MB (%d%% of original) in %ds\n\n" "$out" $((original_size / 1048576)) $((new_size / 1048576)) $((100 * new_size / original_size)) $((SECONDS - start))
     fi
 done
 
