@@ -161,7 +161,7 @@ for filename in *.mkv *.mp4; do
 
     # Check bitrate to not bother if already low enough, but generally force the
     # mpeg2video format (DVD) to go ahead
-    if [[ "$vcodec" == mpeg2video ]]; then min_bitrate=500000; else min_bitrate=4000000; fi
+    if [[ "$vcodec" == mpeg2video ]]; then min_bitrate=1500000; else min_bitrate=4000000; fi
     skip_reason=""
     # Allow FORCE=1 to override and push through anything already encoded or
     # without meeting the minimum bitrate threshold
