@@ -15,6 +15,10 @@
 # ffmpeg -hide_banner -loglevel warning -stats -i "${file}.mkv" -c:v libx265 -preset slow -crf 21 -c:a copy -c:s copy -map 0 "${file}-x265-21-slow.mkv"
 
 
+# Use DRY_RUN=1 to report what would be skipped or encoded (faster: no interlace
+# sampling).  Use DETECT_ONLY=1 to also check the interlacing filter.  Neither
+# one encodes anything.  Use FORCE=1 to always reencode something.
+
 # ---- Settings ----
 # Pick video codec, e.g.: CODEC=x265 reencode.sh (default: x264)
 # Also overridable: CRF, TUNE (animation, grain, etc.)
@@ -43,7 +47,7 @@ aopts=(-c:a aac_at -b:a 192k)
 #   hard-telecined NTSC    -> inverse telecine (back to true 23.976 fps film)
 #   interlaced             -> bwdif deinterlace
 #   mixed                  -> bwdif on only the frames flagged interlaced
-# Override with DEINT=off|ivtc|bwdif. DETECT_ONLY=1 reports decisions, no encoding.
+# Override with DEINT=off|ivtc|bwdif
 deint=${DEINT:-auto}
 
 # Sample three 20s chunks; print "tff bff prog rep_neither rep_top rep_bottom"
@@ -117,6 +121,9 @@ report_warnings() {
     [[ -n "$others" ]] && printf '\n%s\n' "$others"
 }
 
+# Make sure DETECT_ONLY still shows what a real run would be
+skip_msg=skipping; [[ -n "${DETECT_ONLY:-}${DRY_RUN:-}" ]] && skip_msg="would skip"
+
 # Skip anything output from this script
 own_output='-(x264|x265|av1)(-crf[0-9]+)?\.mkv$'
 
@@ -129,11 +136,11 @@ for filename in *.mkv *.mp4; do
     file="${filename%.*}"
     out="${file}-${codec}-crf${crf}.mkv"
     tmp="${out}.part"
+    printf "\tProcessing %s\n" "$file"
     if [[ -e "$out" ]]; then
-        echo "$out already exists, skipping"
+        echo "$file: $skip_msg: $out already exists"
         continue
     fi
-    printf "\tProcessing %s\n" "$file"
 
     bitrate=$(ffprobe -v error -show_entries format=bit_rate -of csv=p=0 "$filename")
 
@@ -141,11 +148,7 @@ for filename in *.mkv *.mp4; do
     secs=${secs%.*}
     [[ "$secs" =~ ^[0-9]+$ ]] || secs=0
     printf -v length '%d:%02d:%02d' $((secs / 3600)) $((secs % 3600 / 60)) $((secs % 60))
-    echo "$file bit rate is $bitrate; length is $length"
-
-    choose_vf "$filename" "$secs"
-    echo "$note"
-    [[ -n "${DETECT_ONLY:-}" ]] && continue
+    echo "Bit rate is $bitrate; length is $length"
 
     # Determine whether or not to reencode this file.  Start by getting the
     # encoder and codec of the file; if it has an explicit encoder, then skip it
@@ -155,15 +158,33 @@ for filename in *.mkv *.mp4; do
     vcodec=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$filename")
     vcodec=${vcodec%%,*}
     venc=$(ffprobe -v error -select_streams v:0 -show_entries stream_tags=ENCODER -of default=nw=1:nk=1 "$filename")
-    # Already encoded with one of these libraries = skip.  Override with FORCE=1
-    if [[ -z "${FORCE:-}" && ( "$venc" == *libx264* || "$venc" == *libx265* || "$venc" == *libsvtav1* ) ]]; then
-        echo "$file was already encoded ($venc), skipping"
+
+    # Check bitrate to not bother if already low enough, but generally force the
+    # mpeg2video format (DVD) to go ahead
+    if [[ "$vcodec" == mpeg2video ]]; then min_bitrate=500000; else min_bitrate=4000000; fi
+    skip_reason=""
+    # Allow FORCE=1 to override and push through anything already encoded or
+    # without meeting the minimum bitrate threshold
+    if [[ -z "${FORCE:-}" ]]; then
+        # Already encoded with one of these libraries = skip
+        if [[ "$venc" == *libx264* || "$venc" == *libx265* || "$venc" == *libsvtav1* ]]; then
+            skip_reason="already encoded ($venc)"
+        elif [[ "$bitrate" =~ ^[0-9]+$ ]] && (( bitrate < min_bitrate )); then
+            skip_reason="likely already compressed ($vcodec at $bitrate bps, floor $min_bitrate)"
+        fi
+    fi
+    if [[ -n "$skip_reason" ]]; then
+        echo "$file: $skip_msg: $skip_reason"
         continue
     fi
-    # Otherwise check bitrate
-    if [[ "$vcodec" == mpeg2video ]]; then min_bitrate=500000; else min_bitrate=4000000; fi
-    if [[ -z "${FORCE:-}" && "$bitrate" =~ ^[0-9]+$ ]] && (( bitrate < min_bitrate )); then
-        echo "$file likely already compressed ($vcodec at $bitrate bps, floor $min_bitrate)"
+
+    # Interlace sampling is slightly slow, so DRY_RUN skips it
+    if [[ -z "${DRY_RUN:-}" ]]; then
+        choose_vf "$filename" "$secs"
+        echo "$note"
+    fi
+    if [[ -n "${DRY_RUN:-}${DETECT_ONLY:-}" ]]; then
+        echo "$file: would encode with $codec crf$crf"
         continue
     fi
 
