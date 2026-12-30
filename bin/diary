@@ -193,18 +193,22 @@ else
 		    dienice "$status\nUnknown situation, exiting"
 		fi;;
 	    "search"|"ss")
-		moveDir
-		# * instead of @ since assigning array to string to concatenate
-		if [[ -f $(command -v rg) ]]; then
-		    # smart-case, not just case-insensitive.
-		    # Sort by filename, which is just the date.  Default in
-		    # regular grep with multiple files?
-		    # Couldn't get ripgrep to ignore notes.md without using a
-		    # glob for the files themselves, weird.
-		    rg -S --sort path "${*:2}" -g '*.md' -g "!$notesfile"
-		else
-		    grep -i "${*:2}" --exclude "$notesfile" -- *.md
-		fi;;
+				if [[ "$2" ]]; then
+					moveDir
+					# * instead of @ since assigning array to string to concatenate
+					if [[ -f $(command -v rg) ]]; then
+						# smart-case, not just case-insensitive.
+						# Sort by filename, which is just the date.  Default in
+						# regular grep with multiple files?
+						# Couldn't get ripgrep to ignore notes.md without using a
+						# glob for the files themselves, weird.
+						rg -S --sort path "${*:2}" -g '*.md' -g "!$notesfile"
+					else
+						grep -i "${*:2}" --exclude "$notesfile" -- *.md
+					fi
+				else
+					help
+				fi;;
 	    "stats")
 		moveDir
 		# Basic stats, should expand this (days done (since date?), etc.)
